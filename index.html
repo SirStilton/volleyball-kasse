@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>NFC Kasse – TSV</title>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&family=Merriweather:wght@400;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --navy:   #0d1b3e;
+      --navy2:  #162244;
+      --gold:   #e8c84a;
+      --gold2:  #d4b43a;
+      --white:  #ffffff;
+      --bg:     #f2f2f2;
+      --text:   #1a1a1a;
+      --muted:  #666;
+      --border: #ddd;
+      --red:    #c0392b;
+      --green:  #27ae60;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Lato', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* NAV */
+    nav {
+      background: var(--navy);
+      display: flex;
+      align-items: center;
+      padding: 0 36px;
+      height: 58px;
+      gap: 0;
+    }
+    .nav-brand { color: var(--white); font-weight: 700; font-size: 16px; letter-spacing: 0.4px; margin-right: auto; }
+    .nav-link {
+      color: #aab4c8; text-decoration: none; font-size: 13px; font-weight: 400;
+      padding: 0 16px; height: 58px; display: flex; align-items: center;
+      border-bottom: 3px solid transparent; transition: color 0.15s;
+    }
+    .nav-link:hover { color: var(--white); }
+    .nav-link.active { color: var(--white); border-bottom-color: var(--gold); font-weight: 700; }
+    #adminNavBtn {
+      display: none; background: none; border: 1px solid rgba(255,255,255,0.25);
+      color: #aab4c8; font-family: 'Lato', sans-serif; font-size: 13px;
+      padding: 6px 16px; cursor: pointer; margin-left: 12px; border-radius: 2px;
+      transition: all 0.15s; align-items: center; gap: 7px;
+    }
+    #adminNavBtn:hover { color: var(--white); border-color: rgba(255,255,255,0.5); }
+    #adminNavBtn.visible { display: flex; }
+
+    /* MAIN */
+    main {
+      flex: 1; display: flex; justify-content: center;
+      align-items: flex-start; padding: 52px 40px; gap: 28px;
+    }
+
+    /* CARD */
+    .card { background: var(--white); border-radius: 3px; box-shadow: 0 1px 6px rgba(0,0,0,0.09); overflow: hidden; }
+    .card-header {
+      background: var(--navy); color: var(--white); padding: 16px 28px;
+      font-family: 'Merriweather', serif; font-size: 15px; font-weight: 700;
+      letter-spacing: 0.2px; display: flex; align-items: center; gap: 10px;
+    }
+    .card-body { padding: 36px 32px; }
+
+    /* KASSE */
+    .kasse-card { width: 460px; }
+
+    .scan-state {
+      display: flex; flex-direction: column; align-items: center;
+      gap: 0; padding: 12px 0 4px;
+    }
+    .scan-icon { width: 72px; height: 72px; margin-bottom: 18px; color: var(--navy); opacity: 0.8; }
+    .scan-state h2 {
+      font-family: 'Merriweather', serif; font-size: 20px; font-weight: 700;
+      color: var(--navy); margin-bottom: 7px; text-align: center;
+    }
+    .scan-state p { font-size: 13px; color: var(--muted); text-align: center; line-height: 1.6; }
+
+    .user-badge {
+      border-left: 4px solid var(--navy); background: #f7f8fc;
+      padding: 13px 18px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .user-badge-name { font-weight: 700; font-size: 15px; color: var(--navy); }
+    .user-badge-role { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; margin-top: 2px; }
+    .user-badge-debt { font-family: 'Merriweather', serif; font-size: 17px; font-weight: 700; color: var(--red); }
+    .user-badge-debt.clear { color: var(--green); }
+
+    .feedback {
+      border-radius: 2px; padding: 13px 16px; font-size: 13px;
+      line-height: 1.6; display: none; margin-top: 20px;
+    }
+    .feedback.visible { display: block; }
+    .feedback.success { background: #edfbf2; border-left: 4px solid var(--green); color: #1a5c38; }
+    .feedback.error   { background: #fdf0ef; border-left: 4px solid var(--red);   color: #7a1a14; }
+    .feedback.info    { background: #fffbea; border-left: 4px solid var(--gold);   color: #5a4500; }
+
+    .btn-row { display: flex; gap: 10px; margin-top: 24px; }
+    .btn {
+      flex: 1; border: none; border-radius: 2px; padding: 11px 14px;
+      font-family: 'Lato', sans-serif; font-size: 13px; font-weight: 700;
+      letter-spacing: 0.3px; cursor: pointer; display: flex; align-items: center;
+      justify-content: center; gap: 7px; transition: background 0.15s;
+      text-transform: uppercase;
+    }
+    .btn-primary { background: var(--gold); color: var(--navy); }
+    .btn-primary:hover { background: var(--gold2); }
+    .btn-ghost { background: #eee; color: #555; }
+    .btn-ghost:hover { background: #e0e0e0; }
+
+    /* KEYBOARD PANEL */
+    .kb-panel { width: 270px; display: none; align-self: flex-start; }
+    .kb-panel.visible { display: block; }
+    .kb-panel .card-body { padding: 22px 24px; display: flex; flex-direction: column; gap: 16px; }
+    .kb-field label {
+      display: block; font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.7px; color: var(--muted); margin-bottom: 5px;
+    }
+    .kb-field input {
+      width: 100%; border: 1px solid var(--border); border-radius: 2px;
+      padding: 8px 11px; font-family: 'Lato', sans-serif; font-size: 13px;
+      color: var(--text); transition: border-color 0.15s;
+    }
+    .kb-field input:focus { outline: none; border-color: var(--navy); }
+    .kb-btn {
+      width: 100%; border: none; border-radius: 2px; padding: 9px 12px;
+      font-family: 'Lato', sans-serif; font-size: 12px; font-weight: 700;
+      letter-spacing: 0.4px; text-transform: uppercase; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 6px; transition: background 0.15s;
+    }
+    .kb-btn.navy { background: var(--navy); color: var(--white); }
+    .kb-btn.navy:hover { background: var(--navy2); }
+    .kb-btn.gold { background: var(--gold); color: var(--navy); }
+    .kb-btn.gold:hover { background: var(--gold2); }
+    .kb-sep { border: none; border-top: 1px solid var(--border); }
+
+    /* FIXED KB TOGGLE */
+    .kb-toggle {
+      position: fixed; bottom: 28px; right: 28px; background: var(--navy);
+      color: var(--white); border: none; width: 48px; height: 48px; border-radius: 3px;
+      box-shadow: 0 3px 14px rgba(0,0,0,0.22); cursor: pointer; display: flex;
+      align-items: center; justify-content: center; transition: background 0.15s; z-index: 100;
+    }
+    .kb-toggle:hover { background: var(--navy2); }
+
+    /* ADMIN & PROMPT MODAL */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0; background: rgba(5,12,30,0.55);
+      z-index: 300; align-items: center; justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: var(--white); border-radius: 3px; width: 540px; max-height: 88vh;
+      overflow-y: auto; box-shadow: 0 12px 48px rgba(0,0,0,0.28);
+    }
+    .modal-head {
+      background: var(--navy); color: var(--white); padding: 15px 24px;
+      display: flex; align-items: center; justify-content: space-between;
+      position: sticky; top: 0; z-index: 1;
+    }
+    .modal-head-title {
+      font-family: 'Merriweather', serif; font-size: 14px; font-weight: 700;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .modal-close { background: none; border: none; color: #aab4c8; font-size: 20px; cursor: pointer; }
+    .modal-close:hover { color: var(--white); }
+    .modal-body { padding: 24px 28px; display: flex; flex-direction: column; gap: 24px; }
+    .admin-section h4 {
+      font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 1px;
+      color: var(--navy); padding-bottom: 8px; border-bottom: 2px solid var(--gold); margin-bottom: 12px;
+    }
+    .admin-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .admin-row input {
+      flex: 1; min-width: 90px; border: 1px solid var(--border); border-radius: 2px;
+      padding: 8px 11px; font-family: 'Lato', sans-serif; font-size: 13px;
+    }
+    .admin-row input:focus { outline: none; border-color: var(--navy); }
+    .admin-row button, .admin-section > button {
+      background: var(--navy); color: var(--white); border: none; border-radius: 2px;
+      padding: 8px 16px; font-family: 'Lato', sans-serif; font-size: 12px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.4px; cursor: pointer; white-space: nowrap;
+    }
+    .admin-row button:hover, .admin-section > button:hover { background: var(--navy2); }
+    #logs {
+      background: #f7f8fc; border: 1px solid var(--border); border-radius: 2px; padding: 12px;
+      font-family: 'Courier New', monospace; font-size: 11px; color: #333;
+      white-space: pre-wrap; max-height: 180px; overflow-y: auto; margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-brand">TSV Volleyball</div>
+  <a href="https://volleyball-oberhaunstadt.de" class="nav-link">Home</a>
+  <a href="#" class="nav-link active">Kasse</a>
+  <button id="adminNavBtn" onclick="openAdmin()">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z"/></svg>
+    Admin
+  </button>
+</nav>
+
+<main>
+
+  <div class="kb-panel card" id="kbPanel">
+    <div class="card-header">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M10 14h4M18 14h.01"/></svg>
+      Manuelle Eingabe
+    </div>
+    <div class="card-body">
+      <div class="kb-field">
+        <label>Karten-ID</label>
+        <input id="kbCardInput" placeholder="ID eingeben …" onkeydown="if(event.key==='Enter') kbScanCard()">
+      </div>
+      <button class="kb-btn navy" onclick="kbScanCard()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        Karte laden
+      </button>
+      <hr class="kb-sep">
+      <div class="kb-field">
+        <label>Barcode</label>
+        <input id="kbProductInput" placeholder="Barcode eingeben …" onkeydown="if(event.key==='Enter') kbScanProduct()">
+      </div>
+      <button class="kb-btn gold" onclick="kbScanProduct()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/></svg>
+        Produkt buchen
+      </button>
+      <hr class="kb-sep">
+      <div class="kb-field">
+        <label>Neuer Nutzer – Name</label>
+        <input id="kbNewName" placeholder="Name …">
+      </div>
+      <button class="kb-btn navy" onclick="kbCreateUser()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
+        Nutzer erstellen
+      </button>
+    </div>
+  </div>
+
+  <div class="kasse-card card">
+    <div class="card-header">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="18" rx="2"/><path d="M8 3v18M16 3v18M2 9h20M2 15h20"/></svg>
+      NFC Kasse
+    </div>
+    <div class="card-body">
+
+      <div class="scan-state" id="stateNoUser">
+        <svg class="scan-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6" xmlns="http://www.w3.org/2000/svg">
+          <rect x="20" y="14" width="24" height="30" rx="4" stroke-width="1.8"/>
+          <path d="M12 8 C6 14 6 22 12 28" stroke-linecap="round" stroke-width="1.8"/>
+          <path d="M7 3 C-1 13 -1 25 7 33"  stroke-linecap="round" stroke-width="1.8"/>
+          <path d="M52 8 C58 14 58 22 52 28" stroke-linecap="round" stroke-width="1.8"/>
+          <path d="M57 3 C65 13 65 25 57 33"  stroke-linecap="round" stroke-width="1.8"/>
+          <rect x="26" y="22" width="12" height="8" rx="1.5" fill="currentColor" stroke="none" opacity="0.2"/>
+          <line x1="32" y1="44" x2="32" y2="52" stroke-width="1.8"/>
+          <line x1="26" y1="52" x2="38" y2="52" stroke-width="1.8"/>
+        </svg>
+        <h2>Bereit zum Scannen</h2>
+        <p>NFC-Chip an den Leser halten</p>
+      </div>
+
+      <div class="user-badge" id="userBadge" style="display:none">
+        <div>
+          <div class="user-badge-name" id="badgeName">—</div>
+          <div class="user-badge-role" id="badgeRole">—</div>
+        </div>
+        <div class="user-badge-debt" id="badgeDebt">0,00 €</div>
+      </div>
+
+      <div class="scan-state" id="stateProduct" style="display:none; padding-top:22px;">
+        <svg class="scan-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6" xmlns="http://www.w3.org/2000/svg">
+          <rect x="8" y="12" width="48" height="36" rx="3" stroke-width="1.8"/>
+          <line x1="17" y1="20" x2="17" y2="40" stroke-width="3" stroke-linecap="round"/>
+          <line x1="22" y1="20" x2="22" y2="40" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="26" y1="20" x2="26" y2="40" stroke-width="3" stroke-linecap="round"/>
+          <line x1="31" y1="20" x2="31" y2="40" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="35" y1="20" x2="35" y2="40" stroke-width="4" stroke-linecap="round"/>
+          <line x1="41" y1="20" x2="41" y2="40" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="45" y1="20" x2="45" y2="40" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="49" y1="20" x2="49" y2="40" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="8" y1="30" x2="56" y2="30" stroke="#e8c84a" stroke-width="1.5" stroke-dasharray="4 2"/>
+        </svg>
+        <h2>Scanne ein Produkt ein</h2>
+        <p>Barcode-Scanner auf das Produkt richten</p>
+      </div>
+
+      <div class="feedback" id="feedback"></div>
+
+      <div class="btn-row" id="actionRow" style="display:none">
+        <button class="btn btn-primary" onclick="payUser()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+          Als bezahlt markieren
+        </button>
+        <button class="btn btn-ghost" onclick="resetUser()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 102.13-9.36L1 10"/></svg>
+          Karte wechseln
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+</main>
+
+<button class="kb-toggle" onclick="toggleKb()" title="Manuelle Eingabe">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M10 14h4M18 14h.01"/></svg>
+</button>
+
+<div class="modal-overlay" id="newUserModal">
+  <div class="modal" style="width: 400px;">
+    <div class="modal-head">
+      <div class="modal-head-title">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+        Neue Karte registrieren
+      </div>
+    </div>
+    <div class="modal-body">
+      <div class="admin-section">
+        <p style="font-size: 13px; color: var(--muted); margin-bottom: 12px;">Unbekannte Karte (<span id="promptCardId"></span>). Wie heißt die Person?</p>
+        <div class="admin-row">
+          <input id="promptUserName" placeholder="Name der Person">
+          <button id="promptUserSaveBtn">Speichern</button>
+        </div>
+        <button class="btn btn-ghost" style="margin-top: 10px; width: 100%;" id="promptUserCancelBtn">Abbrechen</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="adminModal" onclick="if(event.target===this)closeAdmin()">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-head-title">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z"/></svg>
+        Admin-Bereich
+      </div>
+      <button class="modal-close" onclick="closeAdmin()">&#x2715;</button>
+    </div>
+    <div class="modal-body">
+      <div class="admin-section">
+        <h4>Neues Produkt anlegen</h4>
+        <div class="admin-row">
+          <input id="newProductName" placeholder="Name">
+          <input id="newProductBarcode" placeholder="Barcode">
+          <input id="newProductPrice" placeholder="Preis €" type="number" step="0.01">
+          <button onclick="createProduct()">Erstellen</button>
+        </div>
+      </div>
+      <div class="admin-section">
+        <h4>Preis ändern</h4>
+        <div class="admin-row">
+          <input id="productId" placeholder="Barcode">
+          <input id="newPrice" placeholder="Neuer Preis €" type="number" step="0.01">
+          <button onclick="updatePrice()">Ändern</button>
+        </div>
+      </div>
+      <div class="admin-section">
+        <h4>Superuser erstellen</h4>
+        <div class="admin-row">
+          <input id="adminId" placeholder="Karten-ID">
+          <input id="adminName" placeholder="Name">
+          <button onclick="createSuperuser()">Erstellen</button>
+        </div>
+      </div>
+      <div class="admin-section">
+        <h4>Transaktions-Logs</h4>
+        <button onclick="showLogs()">Logs laden</button>
+        <div id="logs"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+
+  const client = window.supabase.createClient(
+    "https://qsztlpmeadcizgiaotxh.supabase.co",
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFzenRscG1lYWRjaXpnaWFvdHhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcxMzMwODQsImV4cCI6MjA5MjcwOTA4NH0.kz8evFx2deZJMgHH77IawmUW2rlv84hBRIcA3Eix8B4"
+  );
+
+  let currentUser = null;
+
+  function fmt(v) { return v.toFixed(2).replace(".", ",") + "\u00a0\u20ac"; }
+
+  function setFeedback(msg, type) {
+    const el = document.getElementById("feedback");
+    el.textContent = msg;
+    el.className = "feedback" + (type ? " " + type + " visible" : "");
+  }
+
+  async function getRole() {
+    if (!currentUser) return null;
+    const { data } = await client.from("users").select("role").eq("id", currentUser.id).single();
+    return data?.role;
+  }
+
+  async function refreshDebt() {
+    if (!currentUser) return;
+    const debtEl = document.getElementById("badgeDebt");
+    if (currentUser.role === "superuser") {
+      debtEl.textContent = "Superuser";
+      debtEl.className = "user-badge-debt clear";
+      return;
+    }
+    const { data } = await client.from("transactions").select("price").eq("user_id", currentUser.id).eq("paid", false);
+    const total = (data || []).reduce((s, t) => s + Number(t.price), 0);
+    debtEl.textContent = fmt(total);
+    debtEl.className = "user-badge-debt" + (total > 0 ? "" : " clear");
+  }
+
+  function showUserState() {
+    document.getElementById("stateNoUser").style.display = "none";
+    document.getElementById("userBadge").style.display = "flex";
+    document.getElementById("stateProduct").style.display = "flex";
+    document.getElementById("actionRow").style.display = "flex";
+    document.getElementById("badgeName").textContent = currentUser.name;
+    document.getElementById("badgeRole").textContent = currentUser.role;
+    const btn = document.getElementById("adminNavBtn");
+    if (currentUser.role === "superuser" || currentUser.role === "staff") btn.classList.add("visible");
+    else btn.classList.remove("visible");
+    refreshDebt();
+  }
+
+  // NFC / Scanner – global keydown
+  let buf = "", timer = null;
+  document.addEventListener("keydown", e => {
+    if (["INPUT","TEXTAREA"].includes(document.activeElement.tagName)) return;
+    if (e.key === "Enter") { if (buf.length) { handleScan(buf.trim()); buf = ""; } return; }
+    if (e.key.length === 1) { buf += e.key; clearTimeout(timer); timer = setTimeout(() => { buf = ""; }, 300); }
+  });
+
+  async function handleScan(val) {
+    if (!currentUser) await loadUser(val);
+    else await addProduct(val);
+  }
+
+  // Verspricht einen Namen aus dem Popup zurückzugeben
+  function openNewUserPopup(id) {
+    return new Promise((resolve) => {
+      const modal = document.getElementById("newUserModal");
+      const input = document.getElementById("promptUserName");
+      const saveBtn = document.getElementById("promptUserSaveBtn");
+      const cancelBtn = document.getElementById("promptUserCancelBtn");
+      
+      document.getElementById("promptCardId").textContent = id;
+      input.value = "";
+      modal.classList.add("open");
+      input.focus();
+      
+      const closeAndResolve = (name) => {
+        modal.classList.remove("open");
+        saveBtn.onclick = null;
+        cancelBtn.onclick = null;
+        input.onkeydown = null;
+        resolve(name);
+      };
+      
+      saveBtn.onclick = () => {
+        const value = input.value.trim();
+        if (value.length > 0) closeAndResolve(value);
+      };
+      
+      cancelBtn.onclick = () => closeAndResolve(null);
+      
+      input.onkeydown = (e) => {
+        if (e.key === "Enter") {
+          const value = input.value.trim();
+          if (value.length > 0) closeAndResolve(value);
+        }
+      };
+    });
+  }
+
+  async function loadUser(id) {
+    const { data, error } = await client.from("users").select("*").eq("id", id).maybeSingle();
+    
+    // Falls Karte nicht existiert: Eigenes Popup aufrufen
+    if (!data) {
+      const name = await openNewUserPopup(id);
+      
+      if (name) {
+        const { data: newUser, error: insError } = await client.from("users")
+          .insert({ id: id, name: name, role: "user" })
+          .select()
+          .single();
+          
+        if (insError) {
+          setFeedback("Fehler beim Erstellen: " + insError.message, "error");
+          return;
+        }
+        currentUser = newUser;
+        setFeedback("Neuer Nutzer " + name + " wurde angelegt.", "success");
+        showUserState();
+      } else {
+        setFeedback("Registrierung abgebrochen.", "info");
+      }
+      return;
+    }
+    
+    currentUser = data;
+    setFeedback("", "");
+    showUserState();
+  }
+
+  async function addProduct(barcode) {
+    const { data: p, error } = await client.from("products").select("*").eq("barcode", barcode).maybeSingle();
+    if (error || !p) { setFeedback("Produkt nicht gefunden: " + barcode, "error"); return; }
+    await client.from("transactions").insert({ user_id: currentUser.id, product_barcode: p.barcode, price: p.price, paid: false });
+    setFeedback(p.name + " (" + fmt(Number(p.price)) + ") wurde für " + currentUser.name + " abgebucht.", "success");
+    refreshDebt();
+  }
+
+  window.payUser = async () => {
+    if (!currentUser) return;
+    const role = await getRole();
+    if (role === "superuser") { setFeedback("Superuser zahlt nicht.", "info"); return; }
+    await client.from("transactions").update({ paid: true }).eq("user_id", currentUser.id).eq("paid", false);
+    setFeedback("Alle offenen Beträge für " + currentUser.name + " als bezahlt markiert.", "success");
+    refreshDebt();
+  };
+
+  window.resetUser = () => {
+    currentUser = null;
+    document.getElementById("stateNoUser").style.display = "flex";
+    document.getElementById("userBadge").style.display = "none";
+    document.getElementById("stateProduct").style.display = "none";
+    document.getElementById("actionRow").style.display = "none";
+    document.getElementById("adminNavBtn").classList.remove("visible");
+    setFeedback("", "");
+  };
+
+  window.toggleKb   = () => document.getElementById("kbPanel").classList.toggle("visible");
+  window.openAdmin  = () => document.getElementById("adminModal").classList.add("open");
+  window.closeAdmin = () => document.getElementById("adminModal").classList.remove("open");
+
+  window.kbScanCard = async () => {
+    const id = document.getElementById("kbCardInput").value.trim();
+    if (!id) return;
+    await loadUser(id);
+    document.getElementById("kbCardInput").value = "";
+  };
+  window.kbScanProduct = async () => {
+    if (!currentUser) { setFeedback("Erst eine Karte scannen.", "error"); return; }
+    const code = document.getElementById("kbProductInput").value.trim();
+    if (!code) return;
+    await addProduct(code);
+    document.getElementById("kbProductInput").value = "";
+  };
+  window.kbCreateUser = async () => {
+    const id = document.getElementById("kbCardInput").value.trim();
+    const name = document.getElementById("kbNewName").value.trim();
+    if (!id || !name) { setFeedback("ID und Name werden benötigt.", "error"); return; }
+    await client.from("users").insert({ id, name, role: "user" });
+    await loadUser(id);
+    document.getElementById("kbNewName").value = "";
+  };
+
+  window.createProduct = async () => {
+    const role = await getRole();
+    if (role !== "superuser") { alert("Keine Berechtigung"); return; }
+    const name = document.getElementById("newProductName").value.trim();
+    const barcode = document.getElementById("newProductBarcode").value.trim();
+    const price = parseFloat(document.getElementById("newProductPrice").value);
+    if (!name || !barcode || isNaN(price)) { alert("Bitte alle Felder ausfüllen."); return; }
+    const { error } = await client.from("products").insert({ name, barcode, price });
+    if (error) { alert("Fehler: " + error.message); return; }
+    alert("Produkt \"" + name + "\" erstellt.");
+    ["newProductName","newProductBarcode","newProductPrice"].forEach(id => document.getElementById(id).value = "");
+  };
+
+  window.updatePrice = async () => {
+    const role = await getRole();
+    if (role !== "superuser" && role !== "staff") { alert("Keine Berechtigung"); return; }
+    const barcode = document.getElementById("productId").value.trim();
+    const price = parseFloat(document.getElementById("newPrice").value);
+    await client.from("products").update({ price }).eq("barcode", barcode);
+    alert("Preis geändert.");
+  };
+
+  window.createSuperuser = async () => {
+    const role = await getRole();
+    if (role !== "superuser") { alert("Keine Berechtigung"); return; }
+    const id = document.getElementById("adminId").value.trim();
+    const name = document.getElementById("adminName").value.trim();
+    await client.from("users").insert({ id, name, role: "superuser" });
+    alert("Superuser erstellt.");
+  };
+
+  window.showLogs = async () => {
+    const role = await getRole();
+    if (role !== "superuser") { alert("Keine Berechtigung"); return; }
+    const { data } = await client.from("transactions").select("*").order("created_at", { ascending: false }).limit(20);
+    document.getElementById("logs").textContent = JSON.stringify(data, null, 2);
+  };
+
+});
+</script>
+</body>
+</html>
